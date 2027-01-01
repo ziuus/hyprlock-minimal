@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: ./preview.sh [OPTIONS] [CONFIG_FILE]"
       echo ""
       echo "Options:"
-      echo "  --check        Validate configuration syntax without launching hyprlock"
+      echo "  --check        Check required sections and color delimiters without launching hyprlock"
       echo "  --grace SECS   Set unlock grace period in seconds (default: 5)"
       echo "  -h, --help     Show this help message"
       exit 0
@@ -53,12 +53,30 @@ for section in "background" "input-field" "label"; do
   fi
 done
 
-# Verify color syntax formatting
-if grep -q -E "rgba?\([^\)]*$" "$CONFIG_FILE"; then
-  echo "  [FAIL] Unclosed color syntax detected." >&2
-  errors=$((errors + 1))
+# Check only color-assignment function delimiters, not labels, commands or comments.
+# This is a structural preflight, not the compositor's full configuration parser.
+if awk '
+  /^[[:space:]]*#/ { next }
+  /^[[:space:]]*([[:alnum:]_]+_)?color[[:space:]]*=/ {
+    value = $0
+    sub(/^[^=]*=/, "", value)
+    sub(/[[:space:]]+#.*/, "", value)
+    while (match(value, /(^|[^[:alnum:]_])rgba?\(/)) {
+      value = substr(value, RSTART + RLENGTH)
+      close_pos = index(value, ")")
+      if (!close_pos || index(substr(value, 1, close_pos - 1), "(")) {
+        printf "  [FAIL] Unclosed or nested color function at line %d.\n", NR > "/dev/stderr"
+        invalid = 1
+        next
+      }
+      value = substr(value, close_pos + 1)
+    }
+  }
+  END { exit invalid ? 1 : 0 }
+' < "$CONFIG_FILE"; then
+  echo "  [PASS] Color function delimiters checked."
 else
-  echo "  [PASS] Color formats valid."
+  errors=$((errors + 1))
 fi
 
 if [[ $errors -gt 0 ]]; then
@@ -66,7 +84,7 @@ if [[ $errors -gt 0 ]]; then
   exit 1
 fi
 
-echo "✓ Configuration syntax check passed."
+echo "✓ Configuration structural preflight passed (not full compositor syntax validation)."
 
 if [[ "$CHECK_ONLY" == "true" || "${CI:-}" == "true" ]]; then
   exit 0
