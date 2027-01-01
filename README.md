@@ -32,7 +32,7 @@ Before deploying or previewing, verify the required packages:
 When modifying or contributing changes to `hyprlock.conf`, use these workflows to preview changes locally without overwriting your primary system configuration.
 
 ### 1. Instant Syntax Validation
-Validate structure and color formatting without locking your display:
+Check required section names and color-function delimiters without launching the lock screen. This is a limited structural preflight; it does not certify complete configuration syntax, runtime behavior, or session security:
 ```bash
 ./preview.sh --check
 ```
